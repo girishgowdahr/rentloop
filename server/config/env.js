@@ -36,6 +36,11 @@ export const env = {
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
   aiProviderApiKey: process.env.AI_PROVIDER_API_KEY || '',
   aiProviderModel: process.env.AI_PROVIDER_MODEL || '',
+  enableDemoAuth: process.env.ENABLE_DEMO_AUTH === 'true',
+  demoRenterEmail: (process.env.DEMO_RENTER_EMAIL || 'ananya@rentloop.demo').trim().toLowerCase(),
+  demoRenterPassword: process.env.DEMO_RENTER_PASSWORD || '',
+  demoOwnerEmail: (process.env.DEMO_OWNER_EMAIL || 'arjun@rentloop.demo').trim().toLowerCase(),
+  demoOwnerPassword: process.env.DEMO_OWNER_PASSWORD || '',
 };
 
 const LOCAL_DEV_ORIGINS = [

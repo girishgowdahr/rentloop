@@ -1,33 +1,17 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Repeat, ShieldCheck, KeyRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 
-const DEMO_ACCOUNTS = [
-  {
-    label: 'Renter Demo',
-    email: 'ananya@rentloop.demo',
-    pass: 'Renter@123',
-    badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  },
-  {
-    label: 'Owner Demo',
-    email: 'arjun@rentloop.demo',
-    pass: 'Owner@123',
-    badge: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  },
-  {
-    label: 'Admin Demo',
-    email: 'admin@rentloop.demo',
-    pass: 'Admin@123',
-    badge: 'bg-slate-100 text-slate-800 border-slate-300',
-  },
-];
+const DEMO_ROLE_BADGES = {
+  renter: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  owner: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+};
 
 export const LoginPage = () => {
-  const { login } = useAuth();
+  const { login, demoLogin } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -36,6 +20,23 @@ export const LoginPage = () => {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [demoAccounts, setDemoAccounts] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/auth/demo')
+      .then(({ data }) => {
+        if (!active || !data?.enabled || !Array.isArray(data.accounts)) return;
+        setDemoAccounts(
+          data.accounts.filter((acc) => acc.role === 'renter' || acc.role === 'owner')
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const redirectUser = (loggedInUser) => {
     const from = location.state?.from?.pathname;
@@ -65,11 +66,9 @@ export const LoginPage = () => {
   const handleQuickDemo = async (acc) => {
     if (submitting) return;
     setFormError('');
-    setEmail(acc.email);
-    setPassword(acc.pass);
     setSubmitting(true);
     try {
-      const user = await login(acc.email, acc.pass);
+      const user = await demoLogin(acc.role);
       showToast(`Signed in as ${user.name} (${user.role})`, 'success');
       redirectUser(user);
     } catch (err) {
@@ -156,25 +155,29 @@ export const LoginPage = () => {
           </button>
         </form>
 
-        {/* Demo Quick Access */}
-        <div className="pt-4 border-t border-slate-100">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 text-center mb-3">
-            One-Click Demo Credentials (PBL Evaluation)
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                disabled={submitting}
-                onClick={() => handleQuickDemo(acc)}
-                className={`px-2 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 transition ${acc.badge}`}
-              >
-                {acc.label}
-              </button>
-            ))}
+        {/* Controlled Evaluation Demo Quick Access (shown only when backend demo auth is explicitly enabled) */}
+        {demoAccounts.length > 0 && (
+          <div className="pt-4 border-t border-slate-100">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 text-center mb-3">
+              Evaluation Demo Access
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {demoAccounts.map((acc) => (
+                <button
+                  key={acc.role}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleQuickDemo(acc)}
+                  className={`px-3 py-2 rounded-xl border text-xs font-semibold hover:opacity-90 transition ${
+                    DEMO_ROLE_BADGES[acc.role] || 'bg-slate-100 text-slate-800 border-slate-300'
+                  }`}
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <p className="text-center text-sm text-slate-600">
           New to RentLoop?{' '}
@@ -202,10 +205,12 @@ export const RegisterPage = () => {
     city: 'Bengaluru',
   });
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
+    setFormError('');
     setSubmitting(true);
     try {
       const user = await register({
@@ -217,6 +222,7 @@ export const RegisterPage = () => {
       showToast('Account created successfully!', 'success');
       navigate(user.role === 'owner' ? '/dashboard/owner' : '/dashboard/renter');
     } catch (err) {
+      setFormError(err.message);
       showToast(err.message, 'error');
     } finally {
       setSubmitting(false);
@@ -239,6 +245,15 @@ export const RegisterPage = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+            >
+              {formError}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             {['renter', 'owner'].map((roleOpt) => (
               <button
@@ -362,11 +377,14 @@ export const ForgotResetPasswordPage = () => {
   const [newPassword, setNewPassword] = useState('');
   const [step, setStep] = useState('request'); // 'request' | 'reset'
   const [previewToken, setPreviewToken] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const handleRequestReset = async (e) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
-      const { data } = await api.post('/auth/forgot-password', { email });
+      const { data } = await api.post('/auth/forgot-password', { email: email.trim() });
       showToast(data.message, 'success');
       if (data.resetTokenPreview) {
         setPreviewToken(data.resetTokenPreview);
@@ -375,20 +393,26 @@ export const ForgotResetPasswordPage = () => {
       setStep('reset');
     } catch (err) {
       showToast(err.message, 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleReset = async (e) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
       const { data } = await api.post('/auth/reset-password', {
-        token,
+        token: token.trim(),
         password: newPassword,
       });
       showToast(data.message, 'success');
       navigate('/login');
     } catch (err) {
       showToast(err.message, 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 

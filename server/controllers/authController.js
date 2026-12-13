@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { logAudit } from '../utils/audit.js';
 import { persistUploadedFiles } from '../middleware/upload.js';
+import { getConfiguredDemoAccounts } from '../config/ensureDemoUsers.js';
 
 const signToken = (user) =>
   jwt.sign({ id: user._id, role: user.role }, env.jwtSecret, {
@@ -104,6 +105,74 @@ export const login = asyncHandler(async (req, res) => {
     actor: user._id,
     actorRole: user.role,
     action: 'USER_LOGIN',
+    targetType: 'User',
+    targetId: user._id,
+    ipAddress: req.ip,
+  });
+
+  const token = signToken(user);
+  res.json({
+    success: true,
+    token,
+    user: sanitizeUser(user),
+  });
+});
+
+export const getDemoAuthStatus = asyncHandler(async (_req, res) => {
+  const configured = getConfiguredDemoAccounts();
+  if (configured.length === 0) {
+    return res.json({
+      success: true,
+      enabled: false,
+      accounts: [],
+    });
+  }
+
+  const emails = configured.map((acc) => acc.email);
+  const activeUsers = await User.find({
+    email: { $in: emails },
+    isSuspended: false,
+  }).select('email role');
+
+  const activeByEmail = new Map(activeUsers.map((u) => [u.email, u.role]));
+  const available = configured
+    .filter((acc) => activeByEmail.get(acc.email) === acc.role)
+    .map((acc) => ({ role: acc.role, label: acc.label }));
+
+  res.json({
+    success: true,
+    enabled: available.length > 0,
+    accounts: available,
+  });
+});
+
+export const loginDemo = asyncHandler(async (req, res) => {
+  const requestedRole = String(req.body?.role || '').trim().toLowerCase();
+  if (requestedRole !== 'renter' && requestedRole !== 'owner') {
+    throw new AppError('Demo authentication is only permitted for renter or owner roles.', 403);
+  }
+
+  const configured = getConfiguredDemoAccounts().find((acc) => acc.role === requestedRole);
+  if (!configured) {
+    throw new AppError('Demo authentication is disabled or not configured.', 403);
+  }
+
+  const user = await User.findOne({ email: configured.email }).select('+password');
+  if (!user || user.role !== requestedRole || !(await user.matchPassword(configured.password))) {
+    throw new AppError('Demo account is unavailable or credentials do not match.', 401);
+  }
+
+  if (user.isSuspended) {
+    throw new AppError('Your account has been suspended by an administrator.', 403);
+  }
+
+  user.lastSeen = new Date();
+  await user.save({ validateBeforeSave: false });
+
+  await logAudit({
+    actor: user._id,
+    actorRole: user.role,
+    action: 'USER_DEMO_LOGIN',
     targetType: 'User',
     targetId: user._id,
     ipAddress: req.ip,

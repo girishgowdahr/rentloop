@@ -3,6 +3,8 @@ import { body } from 'express-validator';
 import {
   register,
   login,
+  getDemoAuthStatus,
+  loginDemo,
   getMe,
   updateProfile,
   forgotPassword,
@@ -34,6 +36,19 @@ router.post(
     validateRequest,
   ],
   login
+);
+
+router.get('/demo', getDemoAuthStatus);
+router.post(
+  '/demo',
+  [
+    body('role')
+      .trim()
+      .isIn(['renter', 'owner'])
+      .withMessage('Demo role must be renter or owner'),
+    validateRequest,
+  ],
+  loginDemo
 );
 
 router.post('/logout', protect, logout);

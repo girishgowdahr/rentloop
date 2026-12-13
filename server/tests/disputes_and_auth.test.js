@@ -8,7 +8,7 @@ import { createApp } from '../app.js';
 import { connectDB } from '../config/db.js';
 import { Category } from '../models/Category.js';
 import { User } from '../models/User.js';
-import { ensureDemoUsers } from '../config/ensureDemoUsers.js';
+import { ensureDemoUsers, getConfiguredDemoAccounts } from '../config/ensureDemoUsers.js';
 
 const TEST_MONGO_URI = 'mongodb://127.0.0.1:27017/rentloop_test_extra';
 
@@ -194,25 +194,76 @@ describe('RentLoop Forgot Password, Payment Failure & Dispute Resolution', () =>
     expect(bookingCheck.body.booking.paymentStatus).toBe('REFUNDED');
   });
 
-  it('4. Ensures demo users non-destructively and supports trimmed mixed-case email login', async () => {
-    await ensureDemoUsers();
-    // Re-running must be idempotent and preserve existing users
-    await ensureDemoUsers();
-
-    const demoLogin = await request(app).post('/api/auth/login').send({
-      email: '  AnAnYa@RentLoop.Demo  ',
-      password: 'Renter@123',
+  it('4. Blocks public admin registration and keeps demo initialization disabled/safe by default', async () => {
+    // Public registration must never grant admin role
+    const adminRegAttempt = await request(app).post('/api/auth/register').send({
+      name: 'Attempted Escalation',
+      email: 'escalation.test@rentloop.demo',
+      password: 'StrongUser#2026',
+      role: 'admin',
+      city: 'Bengaluru',
     });
-    expect(demoLogin.status).toBe(200);
-    expect(demoLogin.body.success).toBe(true);
-    expect(demoLogin.body.user.email).toBe('ananya@rentloop.demo');
-    expect(demoLogin.body.token).toBeTruthy();
+    expect(adminRegAttempt.status).toBe(201);
+    expect(adminRegAttempt.body.user.role).toBe('renter');
 
-    const badLogin = await request(app).post('/api/auth/login').send({
-      email: 'ananya@rentloop.demo',
+    // Default env (ENABLE_DEMO_AUTH !== 'true') must not initialize or expose demo accounts
+    const defaultInit = await ensureDemoUsers();
+    expect(defaultInit).toEqual({ created: 0, skipped: 0 });
+
+    const demoStatus = await request(app).get('/api/auth/demo');
+    expect(demoStatus.status).toBe(200);
+    expect(demoStatus.body.enabled).toBe(false);
+    expect(demoStatus.body.accounts).toEqual([]);
+
+    const disabledDemoLogin = await request(app).post('/api/auth/demo').send({ role: 'renter' });
+    expect(disabledDemoLogin.status).toBe(403);
+
+    const adminDemoLogin = await request(app).post('/api/auth/demo').send({ role: 'admin' });
+    expect(adminDemoLogin.status).toBe(400);
+
+    // Reject weak/predictable passwords and never emit an admin account
+    const weakAccounts = getConfiguredDemoAccounts({
+      enableDemoAuth: true,
+      demoRenterEmail: 'weak.renter@rentloop.demo',
+      demoRenterPassword: 'Renter@123',
+      demoOwnerEmail: 'weak.owner@rentloop.demo',
+      demoOwnerPassword: 'Owner@123',
+    });
+    expect(weakAccounts).toEqual([]);
+  });
+
+  it('5. Supports idempotent configured demo initialization without overwriting passwords & trimmed login', async () => {
+    const customConfig = {
+      enableDemoAuth: true,
+      demoRenterEmail: 'eval.renter@rentloop.demo',
+      demoRenterPassword: 'EvalRenter#9012',
+      demoOwnerEmail: 'eval.owner@rentloop.demo',
+      demoOwnerPassword: 'EvalOwner#9012',
+    };
+
+    const firstInit = await ensureDemoUsers(customConfig);
+    expect(firstInit).toEqual({ created: 2, skipped: 0 });
+
+    // Re-running with different password config must be idempotent & never overwrite existing user password
+    const secondInit = await ensureDemoUsers({
+      ...customConfig,
+      demoRenterPassword: 'DifferentPassword#9999',
+    });
+    expect(secondInit).toEqual({ created: 0, skipped: 2 });
+
+    const loginOk = await request(app).post('/api/auth/login').send({
+      email: '  Eval.Renter@RentLoop.Demo  ',
+      password: 'EvalRenter#9012',
+    });
+    expect(loginOk.status).toBe(200);
+    expect(loginOk.body.user.email).toBe('eval.renter@rentloop.demo');
+    expect(loginOk.body.token).toBeTruthy();
+
+    const loginBad = await request(app).post('/api/auth/login').send({
+      email: 'eval.renter@rentloop.demo',
       password: 'WrongPassword',
     });
-    expect(badLogin.status).toBe(401);
-    expect(badLogin.body.message).toBe('Invalid email or password.');
+    expect(loginBad.status).toBe(401);
+    expect(loginBad.body.message).toBe('Invalid email or password.');
   });
 });

@@ -44,25 +44,34 @@ export const AuthProvider = ({ children }) => {
     refreshUser();
   }, [refreshUser]);
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
     localStorage.setItem('rentloop_token', data.token);
     localStorage.setItem('rentloop_user', JSON.stringify(data.user));
     setToken(data.token);
     setUser(data.user);
     return data.user;
-  };
+  }, []);
 
-  const register = async (payload) => {
+  const demoLogin = useCallback(async (role) => {
+    const { data } = await api.post('/auth/demo', { role });
+    localStorage.setItem('rentloop_token', data.token);
+    localStorage.setItem('rentloop_user', JSON.stringify(data.user));
+    setToken(data.token);
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const register = useCallback(async (payload) => {
     const { data } = await api.post('/auth/register', payload);
     localStorage.setItem('rentloop_token', data.token);
     localStorage.setItem('rentloop_user', JSON.stringify(data.user));
     setToken(data.token);
     setUser(data.user);
     return data.user;
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       if (localStorage.getItem('rentloop_token')) {
         await api.post('/auth/logout');
@@ -75,7 +84,7 @@ export const AuthProvider = ({ children }) => {
       setToken(null);
       setUser(null);
     }
-  };
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -85,6 +94,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         isAuthenticated: Boolean(user && token),
         login,
+        demoLogin,
         register,
         logout,
         refreshUser,
