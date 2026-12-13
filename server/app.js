@@ -3,9 +3,10 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { env } from './config/env.js';
+import { env, corsOriginHandler } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 import authRoutes from './routes/authRoutes.js';
@@ -27,6 +28,9 @@ const __dirname = path.dirname(__filename);
 export const createApp = () => {
   const app = express();
 
+  // Trust reverse proxy headers (Render / Cloudflare) for rate limiting and HTTPS URLs
+  app.set('trust proxy', 1);
+
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -35,7 +39,7 @@ export const createApp = () => {
 
   app.use(
     cors({
-      origin: env.clientUrl ? [env.clientUrl, 'http://localhost:5173', 'http://127.0.0.1:5173'] : '*',
+      origin: corsOriginHandler,
       credentials: true,
     })
   );
@@ -61,11 +65,22 @@ export const createApp = () => {
   // Static uploads directory
   app.use('/uploads', express.static(path.resolve(__dirname, './uploads')));
 
+  app.get('/', (_req, res) => {
+    res.json({
+      success: true,
+      service: 'RentLoop API',
+      health: '/api/health',
+    });
+  });
+
   app.get('/api/health', (_req, res) => {
+    const dbConnected = mongoose.connection.readyState === 1;
     res.json({
       success: true,
       service: 'RentLoop API',
       environment: env.nodeEnv,
+      database: dbConnected ? 'connected' : 'disconnected',
+      dbConnected,
       timestamp: new Date().toISOString(),
     });
   });

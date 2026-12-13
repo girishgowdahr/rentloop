@@ -2,7 +2,7 @@ import http from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
-import { env } from './config/env.js';
+import { env, corsOriginHandler } from './config/env.js';
 import { registerSocketHandlers } from './sockets/socketHandler.js';
 import { setSocketIO } from './services/notificationService.js';
 
@@ -16,7 +16,7 @@ const startServer = async () => {
 
     const io = new SocketIOServer(httpServer, {
       cors: {
-        origin: [env.clientUrl, 'http://localhost:5173', 'http://127.0.0.1:5173'],
+        origin: corsOriginHandler,
         credentials: true,
       },
     });
