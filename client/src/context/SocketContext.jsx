@@ -57,10 +57,20 @@ export const SocketProvider = ({ children }) => {
     setSocket(s);
 
     s.on('notification:new', ({ notification }) => {
-      setNotifications((prev) => [notification, ...prev].slice(0, 30));
-      setUnreadCount((prev) => prev + 1);
-      if (notification?.title) {
-        showToast(`${notification.title}: ${notification.message}`, 'info');
+      if (!notification) return;
+      let inserted = false;
+      setNotifications((prev) => {
+        if (notification._id && prev.some((n) => n._id === notification._id)) {
+          return prev;
+        }
+        inserted = true;
+        return [notification, ...prev].slice(0, 30);
+      });
+      if (inserted) {
+        setUnreadCount((prev) => prev + 1);
+        if (notification?.title) {
+          showToast(`${notification.title}: ${notification.message}`, 'info');
+        }
       }
     });
 

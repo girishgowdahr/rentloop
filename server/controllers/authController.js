@@ -31,8 +31,9 @@ const sanitizeUser = (user) => ({
 
 export const register = asyncHandler(async (req, res) => {
   const { name, email, password, role, phone, city, address, lat, lng, interests } = req.body;
+  const normalizedEmail = String(email || '').trim().toLowerCase();
 
-  const existing = await User.findOne({ email: email.toLowerCase() });
+  const existing = await User.findOne({ email: normalizedEmail });
   if (existing) {
     throw new AppError('An account with this email already exists.', 409);
   }
@@ -44,8 +45,8 @@ export const register = asyncHandler(async (req, res) => {
   const parsedLat = lat !== undefined && lat !== '' ? Number(lat) : 12.9716;
 
   const user = await User.create({
-    name,
-    email: email.toLowerCase(),
+    name: String(name || '').trim(),
+    email: normalizedEmail,
     password,
     role: safeRole,
     phone: phone || '',
@@ -81,12 +82,13 @@ export const register = asyncHandler(async (req, res) => {
 
 export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
+  const normalizedEmail = String(email || '').trim().toLowerCase();
 
-  if (!email || !password) {
+  if (!normalizedEmail || !password) {
     throw new AppError('Please provide email and password.', 400);
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+  const user = await User.findOne({ email: normalizedEmail }).select('+password');
   if (!user || !(await user.matchPassword(password))) {
     throw new AppError('Invalid email or password.', 401);
   }
@@ -167,10 +169,10 @@ export const updateProfile = asyncHandler(async (req, res) => {
 });
 
 export const forgotPassword = asyncHandler(async (req, res) => {
-  const { email } = req.body;
-  if (!email) throw new AppError('Email is required.', 400);
+  const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (!normalizedEmail) throw new AppError('Email is required.', 400);
 
-  const user = await User.findOne({ email: email.toLowerCase() });
+  const user = await User.findOne({ email: normalizedEmail });
   if (!user) {
     // Generic response for security, unless in development/test preview
     return res.json({

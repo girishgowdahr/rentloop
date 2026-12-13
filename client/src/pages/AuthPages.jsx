@@ -35,6 +35,7 @@ export const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const redirectUser = (loggedInUser) => {
     const from = location.state?.from?.pathname;
@@ -46,12 +47,15 @@ export const LoginPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
+    setFormError('');
     setSubmitting(true);
     try {
-      const user = await login(email, password);
+      const user = await login(email.trim(), password);
       showToast(`Welcome back, ${user.name}!`, 'success');
       redirectUser(user);
     } catch (err) {
+      setFormError(err.message);
       showToast(err.message, 'error');
     } finally {
       setSubmitting(false);
@@ -59,6 +63,8 @@ export const LoginPage = () => {
   };
 
   const handleQuickDemo = async (acc) => {
+    if (submitting) return;
+    setFormError('');
     setEmail(acc.email);
     setPassword(acc.pass);
     setSubmitting(true);
@@ -67,6 +73,7 @@ export const LoginPage = () => {
       showToast(`Signed in as ${user.name} (${user.role})`, 'success');
       redirectUser(user);
     } catch (err) {
+      setFormError(err.message);
       showToast(err.message, 'error');
     } finally {
       setSubmitting(false);
@@ -89,6 +96,15 @@ export const LoginPage = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+            >
+              {formError}
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Email Address
@@ -97,7 +113,10 @@ export const LoginPage = () => {
               type="email"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (formError) setFormError('');
+              }}
               placeholder="you@example.com"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-600"
             />
@@ -119,7 +138,10 @@ export const LoginPage = () => {
               type="password"
               required
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (formError) setFormError('');
+              }}
               placeholder="••••••••"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-600"
             />
@@ -183,9 +205,15 @@ export const RegisterPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     try {
-      const user = await register(form);
+      const user = await register({
+        ...form,
+        name: form.name.trim(),
+        email: form.email.trim(),
+        city: form.city.trim(),
+      });
       showToast('Account created successfully!', 'success');
       navigate(user.role === 'owner' ? '/dashboard/owner' : '/dashboard/renter');
     } catch (err) {

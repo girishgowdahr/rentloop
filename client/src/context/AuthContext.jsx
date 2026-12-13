@@ -27,11 +27,13 @@ export const AuthProvider = ({ children }) => {
       setUser(data.user);
       localStorage.setItem('rentloop_user', JSON.stringify(data.user));
       return data.user;
-    } catch {
-      localStorage.removeItem('rentloop_token');
-      localStorage.removeItem('rentloop_user');
-      setToken(null);
-      setUser(null);
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        localStorage.removeItem('rentloop_token');
+        localStorage.removeItem('rentloop_user');
+        setToken(null);
+        setUser(null);
+      }
       return null;
     } finally {
       setLoading(false);

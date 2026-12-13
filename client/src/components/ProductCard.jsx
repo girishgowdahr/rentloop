@@ -17,6 +17,8 @@ export const ProductCard = ({
           <img
             src={imageUrl}
             alt={product.title}
+            loading="lazy"
+            decoding="async"
             onError={(e) => {
               e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
             }}

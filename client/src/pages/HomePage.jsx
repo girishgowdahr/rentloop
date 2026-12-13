@@ -77,20 +77,23 @@ export const HomePage = () => {
   useEffect(() => {
     const loadHomeData = async () => {
       try {
-        const [catRes, featRes, recRes] = await Promise.all([
+        const hasToken = Boolean(localStorage.getItem('rentloop_token'));
+        const [catRes, featRes, recRes, wishRes] = await Promise.all([
           api.get('/categories'),
           api.get('/products/featured'),
           api.get('/products/recommendations?limit=4'),
+          hasToken ? api.get('/wishlist').catch(() => null) : Promise.resolve(null),
         ]);
         setCategories(catRes.data.categories || []);
         setFeatured(featRes.data.products || []);
         setRecommended(recRes.data.products || []);
 
-        if (localStorage.getItem('rentloop_token')) {
-          const wishRes = await api.get('/wishlist');
+        if (wishRes?.data) {
           setWishlistIds(
             new Set((wishRes.data.wishlist || []).map((w) => w.product._id))
           );
+        } else {
+          setWishlistIds(new Set());
         }
       } catch (err) {
         console.error(err);

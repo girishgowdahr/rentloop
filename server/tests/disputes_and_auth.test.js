@@ -8,6 +8,7 @@ import { createApp } from '../app.js';
 import { connectDB } from '../config/db.js';
 import { Category } from '../models/Category.js';
 import { User } from '../models/User.js';
+import { ensureDemoUsers } from '../config/ensureDemoUsers.js';
 
 const TEST_MONGO_URI = 'mongodb://127.0.0.1:27017/rentloop_test_extra';
 
@@ -191,5 +192,27 @@ describe('RentLoop Forgot Password, Payment Failure & Dispute Resolution', () =>
       .get(`/api/bookings/${bookingId}`)
       .set('Authorization', `Bearer ${renterToken}`);
     expect(bookingCheck.body.booking.paymentStatus).toBe('REFUNDED');
+  });
+
+  it('4. Ensures demo users non-destructively and supports trimmed mixed-case email login', async () => {
+    await ensureDemoUsers();
+    // Re-running must be idempotent and preserve existing users
+    await ensureDemoUsers();
+
+    const demoLogin = await request(app).post('/api/auth/login').send({
+      email: '  AnAnYa@RentLoop.Demo  ',
+      password: 'Renter@123',
+    });
+    expect(demoLogin.status).toBe(200);
+    expect(demoLogin.body.success).toBe(true);
+    expect(demoLogin.body.user.email).toBe('ananya@rentloop.demo');
+    expect(demoLogin.body.token).toBeTruthy();
+
+    const badLogin = await request(app).post('/api/auth/login').send({
+      email: 'ananya@rentloop.demo',
+      password: 'WrongPassword',
+    });
+    expect(badLogin.status).toBe(401);
+    expect(badLogin.body.message).toBe('Invalid email or password.');
   });
 });

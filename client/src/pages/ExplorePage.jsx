@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -14,8 +14,11 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { ProductCard } from '../components/ProductCard';
-import { LocationMap } from '../components/LocationMap';
 import { EmptyState } from '../components/EmptyState';
+
+const LocationMap = lazy(() =>
+  import('../components/LocationMap').then((m) => ({ default: m.LocationMap }))
+);
 
 export const ExplorePage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -96,7 +99,10 @@ export const ExplorePage = () => {
   }, [q, category, condition, city, minPrice, maxPrice, sort, page, geoCenter, radiusKm, showToast]);
 
   useEffect(() => {
-    fetchProducts();
+    const timer = setTimeout(() => {
+      fetchProducts();
+    }, 250);
+    return () => clearTimeout(timer);
   }, [fetchProducts]);
 
   const handleUseMyLocation = () => {
@@ -360,12 +366,14 @@ export const ExplorePage = () => {
         {/* Results + Optional Leaflet Map */}
         <div className="lg:col-span-3 space-y-6">
           {showMap && (
-            <LocationMap
-              products={products}
-              center={geoCenter ? [geoCenter.lat, geoCenter.lng] : [12.9716, 77.5946]}
-              userPosition={geoCenter}
-              height="340px"
-            />
+            <Suspense fallback={<div className="h-[340px] rounded-2xl bg-slate-200 animate-pulse" />}>
+              <LocationMap
+                products={products}
+                center={geoCenter ? [geoCenter.lat, geoCenter.lng] : [12.9716, 77.5946]}
+                userPosition={geoCenter}
+                height="340px"
+              />
+            </Suspense>
           )}
 
           {loading ? (
